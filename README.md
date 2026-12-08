@@ -8,7 +8,16 @@ not need a special terminal: no image protocol and no binary channel, only text.
 program -> frames -> TermRender -> ANSI text -> any terminal
 ```
 
-<!-- screenshot: showcase.bat running in a terminal -->
+![The showcase drawing an ffmpeg Mandelbrot zoom as half blocks](docs/showcase.gif)
+
+*`showcase.bat`: an ffmpeg Mandelbrot zoom as half blocks with 24-bit color, converted on the GPU, in
+[FastTerm](https://github.com/GSG2604/FastTerm).*
+
+![A video as text with a 1 px font](docs/termbrowser-1px.gif)
+
+*With a 1 px terminal font the text reads as video: 1478x407 cells at 60 fps in
+[TermBrowser](https://github.com/GSG2604/TermBrowser). The video is Big Buck Bunny
+(© Blender Foundation, CC BY 3.0).*
 
 ## Features
 
