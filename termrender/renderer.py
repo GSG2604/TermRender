@@ -1,6 +1,8 @@
 """Frames -> ANSI text, only what changed since the previous frame."""
 import time
+from collections import namedtuple
 
+import cv2
 import numpy as np
 
 from .config import LIGHT_THREADS
@@ -59,6 +61,11 @@ class Parts:
 
     def __bytes__(self):
         return b"".join(bytes(p) for p in self.parts)
+
+
+# a copy of termrender.ui's Overlay inside its box: premultiplied RGB, inverse alpha, and both packed in one
+# uint per pixel for the card (Renderer.set_overlay)
+OverlaySnap = namedtuple("OverlaySnap", "id size box pre inv packed")
 
 
 class StaleFrame(Exception):
@@ -194,6 +201,24 @@ class Renderer:
             self._full = True
             self._clear = self._area
 
+    # ---- an interface over the frames
+    def set_overlay(self, overlay):
+        """termrender.ui's Overlay (ui.layer()), or None: laid over every frame after scaling, by the card's
+        scaling shader when there is one (a SharedTexture never comes down to the CPU for it), or by the CPU.
+        Takes a copy of its box: call it again when the UI changed (ui.render() returned True), then
+        refresh the frame if nothing new is coming."""
+        if overlay is None or overlay.box is None:
+            self._overlay = None
+            return
+        y0, y1, x0, x1 = overlay.box
+        pre = np.ascontiguousarray(overlay.pre[y0:y1, x0:x1])
+        inv = np.ascontiguousarray(overlay.inv[y0:y1, x0:x1])
+        p = pre.astype(np.uint32)
+        packed = p[..., 0] | (p[..., 1] << 8) | (p[..., 2] << 16) | (inv[..., 0].astype(np.uint32) << 24)
+        self._overlay_id = getattr(self, "_overlay_id", 0) + 1
+        self._overlay = OverlaySnap(self._overlay_id, overlay.size, (y0, y1, x0, x1), pre, inv,
+                                    np.ascontiguousarray(packed))
+
     # ---- frames
     def convert(self, frame, fmt="rgb", full=False):
         """frame: HxWx3 / HxWx4 / HxW uint8, any size, or a SharedTexture (a picture on the card, BGRA).
@@ -233,6 +258,17 @@ class Renderer:
     def _convert(self, frame, w, h, fmt, full, t0):
         tw, th = self._target_of(w, h)
         img = self.backend.prepare(frame, fmt, (tw, th))
+        snap = getattr(self, "_overlay", None)
+        if snap is not None and snap.size != (tw, th):
+            snap = None  # drawn for another grid: wait for the next one
+        if hasattr(self.backend, "set_overlay"):
+            self.backend.set_overlay(snap)  # the card lays it while scaling
+        elif snap is not None:
+            if np.shares_memory(img, frame):
+                img = img.copy()  # the caller's frame is not ours to change
+            y0, y1, x0, x1 = snap.box
+            part = img[y0:y1, x0:x1]
+            img[y0:y1, x0:x1] = cv2.add(cv2.multiply(part, snap.inv, scale=1 / 255), snap.pre)
         t1 = time.perf_counter()
         st = self._applied
         c = Cells()

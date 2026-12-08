@@ -30,12 +30,15 @@ cbuffer Params : register(b0)
     uint mode, dual, dither, bits;
     uint glyphs, wantHist, area, blockCols;
     float boost, sx, sy, pad1;
+    uint ovX, ovY, ovW, ovH;  // the overlay's box in the scaled picture (ovW = 0: none)
 };
 struct Glyph { float m2half, inv1, inv0, cov; uint on; };
 
 #ifdef SCALE
 RWStructuredBuffer<uint> img : register(u0);
 RWStructuredBuffer<uint> counters : register(u1);
+// an interface laid over the picture (termrender.ui): premultiplied RGB + inverse alpha, one uint per pixel of its box
+StructuredBuffer<uint> ov : register(t1);
 
 #ifdef TEXSRC
 // a frame that already is a texture on this card (SharedTexture): the view gives it as RGB whatever the order
@@ -92,6 +95,11 @@ void main(uint3 id : SV_DispatchThreadID)
         const uint2 p = uint2(f), q = min(p + 1, uint2(srcW, srcH) - 1);
         const float2 t = f - float2(p);
         c = lerp(lerp(Texel(p.x, p.y), Texel(q.x, p.y), t.x), lerp(Texel(p.x, q.y), Texel(q.x, q.y), t.x), t.y);
+    }
+    if (ovW && id.x >= ovX && id.y >= ovY && id.x < ovX + ovW && id.y < ovY + ovH)
+    {
+        const uint o = ov[(id.y - ovY) * ovW + (id.x - ovX)];
+        c = c * ((o >> 24) / 255.0) + float3(o & 255, (o >> 8) & 255, (o >> 16) & 255);
     }
     const uint3 v = min(uint3(c + 0.5), 255);
     img[id.y * tw + id.x] = v.r | (v.g << 8) | (v.b << 16);
@@ -290,7 +298,8 @@ STRUCTURED = 0x40
 GLYPH = np.dtype([("m2half", "f4"), ("inv1", "f4"), ("inv0", "f4"), ("cov", "f4"), ("on", "u4")])
 PARAMS = np.dtype([(n, "u4") for n in ("rows", "cols", "sw", "sh", "srcW", "srcH", "channels", "swapRB", "tw", "th", "full", "thr",
                                        "mode", "dual", "dither", "bits", "glyphs", "wantHist", "area", "blockCols")]
-                  + [(n, "f4") for n in ("boost", "sx", "sy", "pad1")])
+                  + [(n, "f4") for n in ("boost", "sx", "sy", "pad1")]
+                  + [(n, "u4") for n in ("ovX", "ovY", "ovW", "ovH")])
 
 
 class BUFFER_DESC(C.Structure):
@@ -418,6 +427,11 @@ class GpuBackend:
         self._shared_last = None     # the SharedTexture that copy is of
         self._shared_pending = None  # given back once the card has done the copy
         self.takes_shared = False    # SharedTexture straight from the card (when it lives on ours)
+        self.overlay = None          # set_overlay(): laid over the scaled picture by the scaling shader
+        self._ov_objects = []
+        self._ov_srv = None
+        self._ov_id = None
+        self._ov_size = 0
         self._lut = None
         self._dirty = True
         self._last = None
@@ -589,6 +603,27 @@ class GpuBackend:
             return np.ascontiguousarray(arr), "bgra"
         return np.ascontiguousarray(frame, dtype=np.uint8), fmt
 
+    def set_overlay(self, snap):
+        """An OverlaySnap (renderer.set_overlay) or None. Uploaded to the card only when it is another one."""
+        self.overlay = snap
+
+    def _upload_overlay(self):
+        snap = self.overlay
+        if snap is None or snap.id == self._ov_id:
+            return
+        data = snap.packed
+        if data.nbytes > self._ov_size:
+            self._free(self._ov_objects)
+            self._ov_size = max(data.nbytes, 64 * 1024)
+            self._ov_buf = self._buffer(self._ov_size, USAGE_DYNAMIC, BIND_SRV, cpu=CPU_WRITE, stride=4,
+                                        keep=self._ov_objects)
+            self._ov_srv = self._view(_create_srv, self._ov_buf, self._ov_objects)
+        m = SUBRESOURCE()
+        _map(self._ctx, self._ov_buf, 0, MAP_DISCARD, 0, C.byref(m))
+        C.memmove(m.data, data.ctypes.data, data.nbytes)
+        _unmap(self._ctx, self._ov_buf, 0)
+        self._ov_id = snap.id
+
     def _copy_shared(self, frame):
         """Opens the shared texture on our card and copies it into ours (on the card)."""
         tex = VP()
@@ -664,6 +699,9 @@ class GpuBackend:
             self._lut = np.ascontiguousarray(lut)
             _update(ctx, self._lut_buf, 0, None, self._lut.ctypes.data, 0, 0)
         want_hist = bool(st["levels"]) and not (pattern and dual)
+        snap = self.overlay if self.overlay is not None and self.overlay.size == (tw, th) else None
+        if snap is not None:
+            self._upload_overlay()
         p = np.zeros(1, PARAMS)
         for k, v in (("rows", rows), ("cols", cols), ("sw", sw), ("sh", sh), ("srcW", w), ("srcH", h), ("channels", ch),
                      ("swapRB", fmt in ("bgr", "bgra")), ("tw", tw), ("th", th), ("full", full), ("thr", int(st["tile_thr"])),
@@ -671,6 +709,9 @@ class GpuBackend:
                      ("glyphs", len(a.chars)), ("wantHist", want_hist), ("area", tw <= w and th <= h),
                      ("boost", float(st["boost"])), ("sx", w / tw), ("sy", h / th), ("blockCols", self._nblk)):
             p[k] = v
+        if snap is not None:
+            y0, y1, x0, x1 = snap.box
+            p["ovX"], p["ovY"], p["ovW"], p["ovH"] = x0, y0, x1 - x0, y1 - y0
         _update(ctx, self._cb, 0, None, p.ctypes.data, 0, 0)
 
         # ---- work
@@ -678,8 +719,9 @@ class GpuBackend:
         _clear_uav(ctx, self._count_uav, C.byref((UINT * 4)()))
         _clear_uav(ctx, self._blocks_uav, C.byref((UINT * 4)()))
         _cs_cbs(ctx, 0, 1, (VP * 1)(self._cb.value))
-        self._run(self._scale_tex if on_card else self._scale, [self._tex_srv if on_card else self._src_srv],
-                  [self._img_uav, self._count_uav], (tw + 7) // 8, (th + 7) // 8)
+        srvs = [self._tex_srv if on_card else self._src_srv] + ([self._ov_srv] if snap is not None else [])
+        self._run(self._scale_tex if on_card else self._scale, srvs, [self._img_uav, self._count_uav],
+                  (tw + 7) // 8, (th + 7) // 8)
         self._run(self._convert[a.kind], [self._img_srv, self._atlas_srv, self._mask_srv, self._lut_srv, self._xterm_srv],
                   [self._prev_uav, self._cells_uav, self._count_uav, self._blocks_uav], (rows * cols + 63) // 64, 1)
         _copy(ctx, self._count_read, self._count)
