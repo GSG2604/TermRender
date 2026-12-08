@@ -346,5 +346,26 @@ click(ui, save_btn)
 key(ui, "Enter")
 check("panel de ajustes: filas del programa (clic y Enter)", saved == [1, 1] and fps.parent is not None, f"guardar {saved}")
 
+# the wheel over a control inside a panel that scrolls: it scrolls the panel unless the control has the focus
+ui = fresh()
+st = Settings()
+sp = settings_panel(st)
+ui.show(sp)
+ui.render()
+sv = sp.children[0]
+sel = sp.controls["charset"]
+before, off = st.charset, sv.offset
+ui.set_focus(None)
+x, y = center(sel)
+ui.handle(Event("wheel", x, y, dy=1))
+check("rueda sobre un selector sin foco: desplaza el panel", st.charset == before and sv.offset > off,
+      f"alfabeto {st.charset}, desplazamiento {off} -> {sv.offset}")
+ui.render()
+sel.focus()
+ui.render()
+x, y = center(sel)
+ui.handle(Event("wheel", x, y, dy=1))
+check("rueda sobre un selector con foco: cambia el valor", st.charset != before, st.charset)
+
 print(f"\n{sum(results)}/{len(results)} bien")
 sys.exit(0 if all(results) else 1)

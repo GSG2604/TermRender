@@ -1,9 +1,11 @@
 """The library's settings panel (termrender.ui.settings_panel) over a moving picture: every change shows at once.
+The "Fuente" row picks the picture: our plasma or one of the showcase's ffmpeg demos (needs ffmpeg, see README).
 Ctrl+G shows or hides the panel, Ctrl+Q quits. Mouse, wheel, Tab, arrows and Enter all work.
     run_settings_demo.bat
 """
 import os
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -12,7 +14,7 @@ from termrender import Renderer, Stream, Terminal, warmup  # noqa: E402
 import numpy as np  # noqa: E402
 
 from termrender.input import TermInput  # noqa: E402
-from termrender.ui import UI, Button, Stepper, Toggle, settings_panel  # noqa: E402
+from termrender.ui import UI, Button, Select, Stepper, Toggle, settings_panel  # noqa: E402
 from termrender.ui.settings_panel import FIELDS  # noqa: E402
 
 W, H = 480, 270
@@ -28,14 +30,66 @@ def picture(t):
     return img.astype(np.uint8)
 
 
+class Ffmpeg:
+    """One of the showcase's ffmpeg demos (lavfi, no file), read on a thread; frame() is the newest one."""
+
+    def __init__(self, spec):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "showcase"))
+        from source import Pipe  # noqa: E402
+        self.pipe = Pipe(["-re", "-f", "lavfi", "-i", spec.format(w=W, h=H, fps=30), "-vf", f"scale={W}:{H}",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24"])
+        self.latest = np.zeros((H, W, 3), np.uint8)
+        self.paused = False
+        self._stop = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while not self._stop:
+            buf = np.empty((H, W, 3), np.uint8)
+            if not self.pipe.read_into(buf):
+                return
+            if not self.paused:
+                self.latest = buf
+
+    def frame(self):
+        return self.latest
+
+    def stop(self):
+        self._stop = True
+        self.pipe.stop()
+
+
+def demos():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "showcase"))
+    try:
+        from source import DEMOS, find_tool  # noqa: E402
+        find_tool("ffmpeg")
+        return dict(DEMOS)
+    except (ImportError, SystemExit):
+        return {}  # no ffmpeg: only the plasma
+
+
 def main():
     warmup()
     ui = UI()
     fps = Stepper(30, 5, 60, 5, fmt="{:.0f} fps")
+    specs = demos()
+    source = Select([("plasma", "Plasma")] + [(n, n.capitalize()) for n in specs], value="plasma")
+    feed = {"src": None}
+
+    def pick_source(_w, name):
+        if feed["src"]:
+            feed["src"].stop()
+        feed["src"] = Ffmpeg(specs[name]) if name in specs else None
+        if feed["src"]:
+            feed["src"].paused = pause.value
+
+    source.on("change", pick_source)
     pause = Toggle("", False)
     quit_btn = Button("Salir", kind="danger")
     state = {"quit": False, "t": 0.0}
     quit_btn.on("click", lambda _w: state.__setitem__("quit", True))
+    pause.on("change", lambda _w, v: setattr(feed["src"], "paused", v) if feed["src"] else None)
 
     tin = TermInput()
     try:
@@ -46,7 +100,7 @@ def main():
             panel = settings_panel(renderer.settings,
                                    fields=("color", "charset", "dual", "contrast", "gamma", "levels", "dither",
                                            "invert", "boost", "quant", "thr", "budget"),
-                                   extra=[("FPS", fps), ("Pausa", pause), quit_btn],
+                                   extra=[("Fuente", source), ("FPS", fps), ("Pausa", pause), quit_btn],
                                    footer="Ctrl+G ocultar   Ctrl+Q salir")
             panel.on("change", lambda _w, n, v: ui.toast(f"{FIELDS[n][0]}: {v}"))
             shown = {"panel": True}
@@ -86,7 +140,8 @@ def main():
                         if not pause.value:
                             state["t"] += now - last
                         last = now
-                        out.push(ui.compose(picture(state["t"])), copy=False)
+                        img = feed["src"].frame() if feed["src"] else picture(state["t"])
+                        out.push(ui.compose(img.copy()), copy=False)
                         if term.size() != size:
                             size = term.size()
                             term.write(b"\x1b[0m\x1b[2J")
@@ -95,6 +150,8 @@ def main():
                 except KeyboardInterrupt:
                     pass
                 finally:
+                    if feed["src"]:
+                        feed["src"].stop()
                     term.write(b"\x1b[?2004l\x1b[?1006l\x1b[?1003l")
     finally:
         tin.restore()

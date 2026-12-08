@@ -175,6 +175,9 @@ class ScrollView(Container):
         self.arrange(self.rect)
         self.invalidate()
 
+    def can_scroll(self):
+        return bool(self.rect) and self._content_h > self.rect[3] - self.rect[1] + 0.5
+
     def reveal(self, w):
         """Scroll just enough for w (somewhere inside) to be in view."""
         if not w.rect or not self.rect:
@@ -396,6 +399,18 @@ class Control(Widget):
         self.invalidate()
         return True
 
+    def takes_wheel(self):
+        """The wheel changes the value only when it cannot be meant for scrolling: the control has the focus, or
+        nothing around it scrolls. Otherwise scrolling a panel over it would change values by accident."""
+        if self.focused:
+            return True
+        p = self.parent
+        while p is not None:
+            if getattr(p, "can_scroll", lambda: False)():
+                return False
+            p = p.parent
+        return True
+
     @staticmethod
     def is_activate(ev):
         return ev.kind == "key" and ev.key == "Enter" or ev.kind == "text" and ev.text == " "
@@ -596,6 +611,8 @@ class RadioGroup(Control):
         return False
 
     def on_wheel(self, ev):
+        if not self.takes_wheel():
+            return False
         self._step(ev.dy)
         return True
 
@@ -647,6 +664,8 @@ class Spinner(Control):
         self.step(1)
 
     def on_wheel(self, ev):
+        if not self.takes_wheel():
+            return False
         self.step(-ev.dy or ev.dx)
         return True
 
@@ -801,6 +820,8 @@ class Slider(Control):
         return True
 
     def on_wheel(self, ev):
+        if not self.takes_wheel():
+            return False
         self.set(self._value - ev.dy * self.step_size)
         return True
 
