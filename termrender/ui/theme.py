@@ -45,7 +45,7 @@ class Theme:
     #   "cells": unit_cells rows of the grid, the same detail (legibility) whatever the font size, but with
     #     few cells it takes most of the screen. (Adaptive sizing between both: later.)
     sizing: str = "physical"
-    unit_px: float = 26.0     # "physical": one unit in screen pixels
+    unit_px: float = 16.0     # "physical": one unit in screen pixels (Gabriel: 80 % of 20 read best)
     ui_width: float = 1920.0  # "physical" without the terminal's answer: assumed width of the picture
     screen_lines: float = 22.0
     unit_cells: float = 6.4  # "cells": legible at 1.60 x the old 4 cells

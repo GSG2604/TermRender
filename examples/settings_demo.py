@@ -86,6 +86,8 @@ def main():
 
     source.on("change", pick_source)
     pause = Toggle("", False)
+    ui_size = Stepper(1.0, 0.5, 2.0, 0.1, fmt=lambda v: f"{v * 100:.0f} %")
+    ui_size.on("change", lambda _w, v: setattr(ui, "theme", ui.theme.with_(scale=v)))
     quit_btn = Button("Salir", kind="danger")
     state = {"quit": False, "t": 0.0}
     quit_btn.on("click", lambda _w: state.__setitem__("quit", True))
@@ -100,7 +102,8 @@ def main():
             panel = settings_panel(renderer.settings,
                                    fields=("color", "charset", "dual", "contrast", "gamma", "levels", "dither",
                                            "invert", "boost", "quant", "thr", "budget"),
-                                   extra=[("Fuente", source), ("FPS", fps), ("Pausa", pause), quit_btn],
+                                   extra=[("Fuente", source), ("Tamaño de la interfaz", ui_size), ("FPS", fps),
+                                          ("Pausa", pause), quit_btn],
                                    footer="Ctrl+G ocultar   Ctrl+Q salir")
             panel.on("change", lambda _w, n, v: ui.toast(f"{FIELDS[n][0]}: {v}"))
             shown = {"panel": True}
