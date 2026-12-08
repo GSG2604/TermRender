@@ -6,11 +6,13 @@
     ui.sync(renderer); ui.handle(event); frame = ui.compose(frame)
 
 Every widget inherits from Widget (or Container); a program's own widgets too.
+settings_panel(settings, extra=[...]): the library's settings panel, built from a Settings object.
 """
 from .canvas import Canvas
 from .events import ALT, CTRL, META, SHIFT, Event
 from .layer import Overlay
 from .root import UI
+from .settings_panel import settings_panel
 from .theme import Theme
 from .widget import Container, Widget
 from .widgets import (Button, Column, Control, Dialog, Icon, Label, Layer, List, Panel, ProgressBar, RadioGroup,
@@ -19,4 +21,4 @@ from .widgets import (Button, Column, Control, Dialog, Icon, Label, Layer, List,
 __all__ = ["UI", "Theme", "Event", "Overlay", "Canvas", "Widget", "Container", "Control", "Column", "Row", "Stack",
            "Panel", "ScrollView", "Label", "Separator", "Icon", "Layer", "ProgressBar", "Button", "Toggle",
            "RadioGroup", "Spinner", "Select", "Stepper", "Slider", "TextInput", "List", "Dialog",
-           "ALT", "CTRL", "META", "SHIFT"]
+           "ALT", "CTRL", "META", "SHIFT", "settings_panel"]

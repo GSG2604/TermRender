@@ -300,5 +300,51 @@ print(f"\n2738x770 (1369x385 celdas): dibujar todo {t_full:.1f} ms | un hover {t
       f"mezclar {max(0.0, t_apply - t_copy):.2f} ms por fotograma (caja {ov.box})")
 check("un hover cuesta menos que dibujar todo", t_hover < t_full)
 
+# ---------------------------------------------------------------- the library's settings panel
+from termrender import Settings  # noqa: E402
+from termrender.ui import Stepper, settings_panel  # noqa: E402
+from termrender.ui.settings_panel import COMMON  # noqa: E402
+
+ui = fresh()
+st = Settings()
+fps = Stepper(60, 5, 120, 5)
+saved = []
+save_btn = Button("Guardar")
+save_btn.on("click", lambda w: saved.append(1))
+sp = settings_panel(st, extra=[("FPS", fps), save_btn])
+seen = []
+sp.on("change", lambda w, n, v: seen.append((n, v)))
+ui.show(sp)
+ui.render()
+check("panel de ajustes: una fila por campo", set(sp.controls) == set(COMMON), f"{len(sp.controls)} controles")
+check("panel de ajustes: valores de Settings", sp.controls["color"].value == "24bit" and sp.controls["dual"].value is True)
+check("panel de ajustes: cuantización activa con 24 bits", sp.controls["quant"].enabled)
+sp.controls["color"].focus()
+key(ui, "ArrowRight")
+check("panel de ajustes: → cambia Settings", st.color == "256", st.color)
+check("panel de ajustes: avisa del cambio", seen[-1:] == [("color", "256")], str(seen))
+check("panel de ajustes: cuantización apagada fuera de 24 bits", not sp.controls["quant"].enabled)
+check("panel de ajustes: tramado apagado con dos colores", not sp.controls["dither"].enabled)
+ui.render()
+click(ui, sp.controls["dual"])
+check("panel de ajustes: clic en el interruptor", st.dual is False, str(st.dual))
+check("panel de ajustes: tramado activo con un color", sp.controls["dither"].enabled)
+sp.controls["budget"].focus()
+key(ui, "ArrowRight")
+check("panel de ajustes: cupo +100", st.budget == 900, str(st.budget))
+st.charset = "braille"
+sp.sync()
+check("panel de ajustes: sync tras un cambio de fuera", sp.controls["charset"].value == "braille")
+ui.render()
+sv = sp.children[0]
+hidden = save_btn.rect[3] > sv.rect[3]
+save_btn.focus()  # below the panel's edge in this small view: focus scrolls the panel until it shows
+ui.render()
+shown = sv.rect[1] <= save_btn.rect[1] and save_btn.rect[3] <= sv.rect[3]
+check("el foco desplaza el ScrollView hasta el control", hidden and shown, f"botón {save_btn.rect}, vista {sv.rect}")
+click(ui, save_btn)
+key(ui, "Enter")
+check("panel de ajustes: filas del programa (clic y Enter)", saved == [1, 1] and fps.parent is not None, f"guardar {saved}")
+
 print(f"\n{sum(results)}/{len(results)} bien")
 sys.exit(0 if all(results) else 1)

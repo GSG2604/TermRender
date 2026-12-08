@@ -107,6 +107,19 @@ frame = ui.compose(frame)    # draws the interface over the frame
 All widgets inherit from `Widget` or `Container`, so your own widgets work the same way.
 `examples/ui_demo.py` shows every widget.
 
+The library also has its own settings panel, built from a `Settings` object. Each field gets a row with the
+right control, rows that do not apply (dithering with two colours per cell) are dimmed, and a program adds
+its own rows at the end:
+
+```python
+from termrender.ui import Button, Stepper, settings_panel
+
+panel = settings_panel(renderer.settings, extra=[("FPS", Stepper(30, 5, 60, 5)), Button("Save")])
+ui.show(panel, anchor="top-left")   # changes go straight to renderer.settings
+```
+
+`run_settings_demo.bat` shows it over a moving picture.
+
 ## Showcase
 
 ```

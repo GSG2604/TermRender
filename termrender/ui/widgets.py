@@ -175,6 +175,18 @@ class ScrollView(Container):
         self.arrange(self.rect)
         self.invalidate()
 
+    def reveal(self, w):
+        """Scroll just enough for w (somewhere inside) to be in view."""
+        if not w.rect or not self.rect:
+            return
+        _, y0, _, y1 = self.rect
+        _, wy0, _, wy1 = w.rect
+        margin = 0.3 * self.u
+        if wy0 < y0:
+            self.scroll_to(self.offset - (y0 - wy0) - margin)
+        elif wy1 > y1:
+            self.scroll_to(self.offset + (wy1 - y1) + margin)
+
     def on_wheel(self, ev):
         if self._content_h <= self.rect[3] - self.rect[1]:
             return False
@@ -469,10 +481,11 @@ class Toggle(Control):
                     self.color("text" if self.enabled else "muted"))
         tw, th = 2.4 * u, 1.3 * u
         tr = (x1 - 0.6 * u - tw, cy - th / 2, x1 - 0.6 * u, cy + th / 2)
-        canvas.rect(tr, fill=self.color("accent" if self._value else "line"), radius=th / 2)
+        on = self._value and self.enabled  # a disabled toggle keeps its position but loses the accent colour
+        canvas.rect(tr, fill=self.color("accent" if on else "line"), radius=th / 2)
         k = th * 0.78
         kx = tr[2] - th / 2 - k / 2 if self._value else tr[0] + th / 2 - k / 2
-        canvas.ellipse((kx, cy - k / 2, kx + k, cy + k / 2), fill=self.color("text"))
+        canvas.ellipse((kx, cy - k / 2, kx + k, cy + k / 2), fill=self.color("text" if self.enabled else "muted"))
 
     def on_click(self, ev):
         self.set(not self._value)

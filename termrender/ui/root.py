@@ -207,6 +207,12 @@ class UI:
         if w is not None:
             w.focused = True
             w.on_focus(True)
+            # a control reached with the keyboard inside a ScrollView must be visible: scroll just enough
+            p = w.parent
+            while p is not None:
+                if hasattr(p, "reveal"):
+                    p.reveal(w)
+                p = p.parent
 
     def _scope(self):
         """Slots the pointer and keyboard can reach: from the top modal up (or all)."""
