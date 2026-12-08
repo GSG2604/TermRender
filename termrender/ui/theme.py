@@ -35,10 +35,15 @@ class Theme:
     font_bold: str = "seguisb.ttf"
     radius: float = 0.45
     spacing: float = 0.5
-    # size: one unit (about a line of body text) is unit_cells rows of the grid at scale 1. Measured in
-    # cells, not in a share of the screen: the UI keeps the same detail (legibility) whatever the
-    # terminal's font size or the alphabet, and scale 2 really is twice as many cells per line.
-    unit_cells: float = 6.4  # legible at 1.60 x the old 4 cells
+    # size: one unit is about a line of body text. sizing:
+    #   "screen" (default): a share of the picture, like TermBrowser's first overlay: the picture's height
+    #     holds screen_lines units (and its width 46/22 of that), so the UI always takes the same part of
+    #     the screen; with few cells it looks rougher, but it fits.
+    #   "cells": unit_cells rows of the grid, the same detail (legibility) whatever the font size, but with
+    #     few cells it takes most of the screen. (Adaptive sizing between both: later.)
+    sizing: str = "screen"
+    screen_lines: float = 22.0
+    unit_cells: float = 6.4  # "cells": legible at 1.60 x the old 4 cells
     scale: float = 1.0
 
     @staticmethod

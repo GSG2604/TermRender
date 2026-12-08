@@ -46,7 +46,7 @@ def _applies(name, st):
     return True
 
 
-def settings_panel(settings, extra=(), fields=COMMON, title="Ajustes", footer="", max_height=22.0, **kw):
+def settings_panel(settings, extra=(), fields=COMMON, title="Ajustes", footer="", max_height=1000.0, **kw):
     """A Panel with one row per Settings field (fields: names from FIELDS, in that order) and, after a separator,
     the program's own rows: widgets, or (label, control) pairs. Scrolls if it does not fit."""
     rows, controls, labels = [], {}, {}

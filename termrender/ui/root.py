@@ -76,8 +76,12 @@ class UI:
     def unit(self):
         if not self.ph:
             return 16.0 * self._theme.scale
-        cell = self.ph / self.rows  # square pixels per grid row
-        return max(4.0, self._theme.unit_cells * cell * self._theme.scale * self._fit)
+        t = self._theme
+        if t.sizing == "cells":
+            base = t.unit_cells * self.ph / self.rows  # square pixels per grid row
+        else:  # a share of the picture
+            base = min(self.ph / t.screen_lines, self.tw / (t.screen_lines * 46 / 22))
+        return max(4.0, base * t.scale * self._fit)
 
     def _fit_to_view(self):
         """The theme's scale is the largest the UI gets. A panel taller than the picture scrolls (its ScrollView
@@ -90,9 +94,13 @@ class UI:
                 continue
             m = 2 * s.margin * self.unit
             w, h = s.widget.measure(10 ** 6, 10 ** 6)  # its whole size, nothing clipped
-            # what its ScrollViews can give up by scrolling (each keeps ~3 units in view)
-            slack = sum(max(0.0, sv.measure(10 ** 6, 10 ** 6)[1] - 3 * self.unit)
-                        for sv in s.widget.walk() if hasattr(sv, "can_scroll"))
+            # sized in cells: shrinking costs legibility, so ScrollViews give up what they can by scrolling
+            # first (each keeps ~3 units in view). Sized as a share of the screen: the whole panel fits, like
+            # TermBrowser's first overlay (shrinking keeps the proportions).
+            slack = 0.0
+            if self._theme.sizing == "cells":
+                slack = sum(max(0.0, sv.measure(10 ** 6, 10 ** 6)[1] - 3 * self.unit)
+                            for sv in s.widget.walk() if hasattr(sv, "can_scroll"))
             room = self.ph - m
             if w > 0:
                 need = min(need, (self.tw - m) / w)

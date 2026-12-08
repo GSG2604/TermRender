@@ -304,8 +304,11 @@ check("un hover cuesta menos que dibujar todo", t_hover < t_full)
 from termrender import Settings  # noqa: E402
 from termrender.ui import Stepper, settings_panel  # noqa: E402
 from termrender.ui.settings_panel import COMMON  # noqa: E402
+from termrender.ui import Theme  # noqa: E402
+CELLS = Theme().with_(sizing="cells")  # sized in cells the panel scrolls in these small views (what is tested)
 
 ui = fresh()
+ui.theme = CELLS
 st = Settings()
 fps = Stepper(60, 5, 120, 5)
 saved = []
@@ -348,6 +351,7 @@ check("panel de ajustes: filas del programa (clic y Enter)", saved == [1, 1] and
 
 # the wheel over a control inside a panel that scrolls: it scrolls the panel unless the control has the focus
 ui = fresh()
+ui.theme = CELLS
 st = Settings()
 sp = settings_panel(st)
 ui.show(sp)
@@ -367,13 +371,23 @@ x, y = center(sel)
 ui.handle(Event("wheel", x, y, dy=1))
 check("rueda sobre un selector con foco: cambia el valor", st.charset != before, st.charset)
 
-# shrinking is the last resort: a panel that scrolls keeps its size (a wide, short view: only the height is short)
+# sized in cells, shrinking is the last resort: a panel that scrolls keeps its size (only the height is short)
 ui = UI()
+ui.theme = CELLS
 ui.set_view(600, 120, 0, 0, 1200, 240, sub_aspect=2.0)  # 1200 x 480 square pixels
 sp = settings_panel(Settings())
 ui.show(sp)
 ui.render()
-check("panel que se desplaza: no encoge la interfaz", ui._fit == 1.0 and sp.children[0].can_scroll(), f"fit {ui._fit}")
+check("en celdas, un panel que se desplaza no encoge", ui._fit == 1.0 and sp.children[0].can_scroll(), f"fit {ui._fit}")
+# sized as a share of the screen (default): the whole panel fits, like TermBrowser's first overlay
+ui = UI()
+ui.set_view(600, 120, 0, 0, 1200, 240, sub_aspect=2.0)
+sp = settings_panel(Settings())
+ui.show(sp)
+ui.render()
+x0, y0, x1, y1 = sp.rect
+check("en pantalla, el panel cabe entero", y0 >= 0 and y1 <= ui.ph and not sp.children[0].can_scroll(),
+      f"panel {sp.rect}, alto {ui.ph}, fit {ui._fit:.2f}")
 ui = fresh()
 tall = Panel(*[Label(f"fila {i}") for i in range(40)], title="Alto")
 ui.show(tall)
