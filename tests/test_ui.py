@@ -367,5 +367,29 @@ x, y = center(sel)
 ui.handle(Event("wheel", x, y, dy=1))
 check("rueda sobre un selector con foco: cambia el valor", st.charset != before, st.charset)
 
+# shrinking is the last resort: a panel that scrolls keeps its size (a wide, short view: only the height is short)
+ui = UI()
+ui.set_view(600, 120, 0, 0, 1200, 240, sub_aspect=2.0)  # 1200 x 480 square pixels
+sp = settings_panel(Settings())
+ui.show(sp)
+ui.render()
+check("panel que se desplaza: no encoge la interfaz", ui._fit == 1.0 and sp.children[0].can_scroll(), f"fit {ui._fit}")
+ui = fresh()
+tall = Panel(*[Label(f"fila {i}") for i in range(40)], title="Alto")
+ui.show(tall)
+ui.render()
+check("panel alto sin desplazamiento: encoge para caber", ui._fit < 1.0, f"fit {ui._fit:.2f}")
+
+# a click on a panel's background or a label takes the focus away
+ui = fresh()
+lbl = Label("Texto")
+b = Button("Uno")
+ui.show(Panel(lbl, b, title="Foco"))
+ui.render()
+click(ui, b)
+had = ui.focus_widget is b
+click(ui, lbl)
+check("clic fuera de un control quita el foco", had and ui.focus_widget is None, str(ui.focus_widget))
+
 print(f"\n{sum(results)}/{len(results)} bien")
 sys.exit(0 if all(results) else 1)

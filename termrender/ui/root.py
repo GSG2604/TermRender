@@ -80,19 +80,24 @@ class UI:
         return max(4.0, self._theme.unit_cells * cell * self._theme.scale * self._fit)
 
     def _fit_to_view(self):
-        """The theme's scale is the largest the UI gets: if a panel would not fit the picture, every unit
-        shrinks together until the biggest one fits (instead of spilling off the screen)."""
+        """The theme's scale is the largest the UI gets. A panel taller than the picture scrolls (its ScrollView
+        takes the height there is); only if it still does not fit (too wide, or nothing in it scrolls) every
+        unit shrinks together until it fits, as a last resort instead of spilling off the screen."""
         self._fit = 1.0
         need = 1.0
         for s in self.slots:
             if s.anchor == "fill" or s.popup or isinstance(s.widget, ToastBox):
                 continue
             m = 2 * s.margin * self.unit
-            w, h = s.widget.measure(10 ** 6, 10 ** 6)
+            w, h = s.widget.measure(10 ** 6, 10 ** 6)  # its whole size, nothing clipped
+            # what its ScrollViews can give up by scrolling (each keeps ~3 units in view)
+            slack = sum(max(0.0, sv.measure(10 ** 6, 10 ** 6)[1] - 3 * self.unit)
+                        for sv in s.widget.walk() if hasattr(sv, "can_scroll"))
+            room = self.ph - m
             if w > 0:
                 need = min(need, (self.tw - m) / w)
-            if h > 0:
-                need = min(need, (self.ph - m) / h)
+            if h - slack > room > 0:
+                need = min(need, room / (h - slack))
         if need < 1.0:
             self._fit = max(0.15, need * 0.97)
             for s in self.slots:
@@ -513,8 +518,7 @@ class UI:
                     self.set_focus(None)
                 return modal
             target = next((w for w in reversed(path) if w.focusable and w.enabled), None)
-            if target is not None:
-                self.set_focus(target)
+            self.set_focus(target)  # a click on a panel's background or a label takes the focus away too
             for w in reversed(path):
                 if w.enabled and w.on_press(ev):
                     self.capture = w
