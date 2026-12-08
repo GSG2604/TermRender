@@ -1,0 +1,17 @@
+# Python and numba caches (numba writes *.nbi / *.nbc next to __pycache__)
+__pycache__/
+*.pyc
+*.nbi
+*.nbc
+*.egg-info/
+build/
+dist/
+
+# local environment: venv, ffmpeg copy (tools\ffmpeg*\bin), bench output
+venv/
+tools/
+tests/bench_stages.txt
+
+# local notes, old history and results (not part of the project)
+dev/
+*.bak

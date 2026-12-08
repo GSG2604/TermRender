@@ -1,0 +1,60 @@
+"""Colors and metrics of the kit. The blue of the old settings panels is the default; every token can be
+changed (Theme.blue().with_(accent=(255, 120, 60))) or loaded from a dict (a config.json)."""
+import os
+from dataclasses import dataclass, fields, replace
+
+FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+COLOR_TOKENS = ("backdrop", "surface", "surface_alt", "hover", "pressed", "selection", "accent", "accent_text",
+                "text", "muted", "line", "danger")
+
+
+def rgba(c):
+    """(r, g, b) or (r, g, b, a) -> (r, g, b, a)."""
+    c = tuple(int(v) for v in c)
+    return c if len(c) == 4 else c + (255,)
+
+
+@dataclass(frozen=True)
+class Theme:
+    # colors (r, g, b, a). Controls drawn on a panel must be opaque: the kit draws without blending
+    # inside its own picture, so only backdrop and surface are translucent.
+    backdrop: tuple = (0, 0, 0, 110)          # dims what is behind a modal dialog
+    surface: tuple = (30, 33, 42, 248)        # panels
+    surface_alt: tuple = (40, 44, 56, 255)    # controls on a panel: buttons, inputs, lists
+    hover: tuple = (52, 58, 74, 255)
+    pressed: tuple = (62, 80, 128, 255)
+    selection: tuple = (44, 60, 100, 255)     # selected row
+    accent: tuple = (96, 148, 255, 255)
+    accent_text: tuple = (255, 255, 255, 255)
+    text: tuple = (236, 239, 245, 255)
+    muted: tuple = (148, 156, 175, 255)
+    line: tuple = (62, 68, 84, 255)
+    danger: tuple = (255, 95, 87, 255)
+    # type and metrics (radius and spacing in units: one unit is about a line of body text)
+    font: str = "segoeui.ttf"
+    font_bold: str = "seguisb.ttf"
+    radius: float = 0.45
+    spacing: float = 0.5
+    # size: one unit (about a line of body text) is unit_cells rows of the grid at scale 1. Measured in
+    # cells, not in a share of the screen: the UI keeps the same detail (legibility) whatever the
+    # terminal's font size or the alphabet, and scale 2 really is twice as many cells per line.
+    unit_cells: float = 6.4  # legible at 1.60 x the old 4 cells
+    scale: float = 1.0
+
+    @staticmethod
+    def blue():
+        return Theme()
+
+    def with_(self, **tokens):
+        """A copy with some tokens changed (colors may be given with 3 or 4 values)."""
+        return replace(self, **{k: (rgba(v) if k in COLOR_TOKENS else v) for k, v in tokens.items()})
+
+    @staticmethod
+    def from_dict(values, base=None):
+        """From a dict such as a config.json section; unknown keys are ignored."""
+        known = {f.name for f in fields(Theme)}
+        return (base or Theme.blue()).with_(**{k: v for k, v in (values or {}).items() if k in known})
+
+    def font_path(self, bold=False):
+        name = self.font_bold if bold else self.font
+        return name if os.path.isabs(name) else os.path.join(FONT_DIR, name)

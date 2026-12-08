@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "termrender"
+version = "0.1.0"
+description = "Frames in, ANSI text out: render video, games or any window as text in a terminal"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "GSG2604" }]
+requires-python = ">=3.12"
+# lower bounds = the versions it is tested with
+dependencies = [
+    "numpy>=2.5,<3",
+    "numba>=0.68",
+    "opencv-python>=5.1",
+    "pillow>=13",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Environment :: Console",
+    "Topic :: Terminals",
+    "Topic :: Multimedia :: Graphics",
+]
+
+[project.urls]
+Homepage = "https://github.com/GSG2604/TermRender"
+
+[tool.setuptools]
+packages = ["termrender", "termrender.ui"]
