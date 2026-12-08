@@ -379,8 +379,9 @@ sp = settings_panel(Settings())
 ui.show(sp)
 ui.render()
 check("en celdas, un panel que se desplaza no encoge", ui._fit == 1.0 and sp.children[0].can_scroll(), f"fit {ui._fit}")
-# sized as a share of the screen (default): the whole panel fits, like TermBrowser's first overlay
+# sized as a share of the screen: the whole panel fits, like TermBrowser's first overlay
 ui = UI()
+ui.theme = Theme().with_(sizing="screen")
 ui.set_view(600, 120, 0, 0, 1200, 240, sub_aspect=2.0)
 sp = settings_panel(Settings())
 ui.show(sp)
@@ -404,6 +405,21 @@ click(ui, b)
 had = ui.focus_widget is b
 click(ui, lbl)
 check("clic fuera de un control quita el foco", had and ui.focus_widget is None, str(ui.focus_widget))
+
+# sized in screen pixels (default): 1:1 with the screen when the terminal says its cell size
+from termrender.input import TermInput  # noqa: E402
+ui = UI()
+ui.set_view(960, 270, 0, 0, 960, 270, sub_aspect=2.0)  # half blocks: 960 x 540 square pixels
+t = ui.theme
+check("físico sin respuesta: la imagen se toma como 1920 de ancho", abs(ui.unit - t.unit_px * 960 / 1920) < 0.01,
+      f"unidad {ui.unit:.2f}")
+rep = TermInput._csi(None, "6;4;2", "t")
+check("la respuesta CSI 6;alto;ancho t se lee como evento", rep == ("report", "cell_px", 2, 4), str(rep))
+ui.handle(rep)  # a 2x4 px cell: 270 rows of 4 px = 1080 screen px over 540 square px = 2 screen px per px
+check("físico con respuesta: 1:1 con la pantalla", ui.cell_px == (2, 4) and abs(ui.unit - t.unit_px / 2) < 0.01,
+      f"unidad {ui.unit:.2f}")
+ui.handle(("report", "cell_px", 1, 2))  # a 1 px font: 1 screen px per px
+check("con letra de 1 px la interfaz va a 1:1", abs(ui.unit - t.unit_px) < 0.01, f"unidad {ui.unit:.2f}")
 
 print(f"\n{sum(results)}/{len(results)} bien")
 sys.exit(0 if all(results) else 1)

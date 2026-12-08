@@ -46,6 +46,7 @@ class UI:
         self._full = True
         self._damages = []
         self._painted = None              # union of what the last full redraw painted (to clear it next time)
+        self.cell_px = None               # one terminal cell in screen pixels, when the terminal says
         self._fit = 1.0                   # < 1 when what is shown would not fit at the theme's scale
         self._registry = {}
         # view: the grid in cells and the picture in pixels
@@ -79,9 +80,31 @@ class UI:
         t = self._theme
         if t.sizing == "cells":
             base = t.unit_cells * self.ph / self.rows  # square pixels per grid row
-        else:  # a share of the picture
+        elif t.sizing == "screen":  # a share of the picture
             base = min(self.ph / t.screen_lines, self.tw / (t.screen_lines * 46 / 22))
-        return max(4.0, base * t.scale * self._fit)
+        else:  # "physical": unit_px pixels of the real screen, whatever the font size (1:1 at a 1 px font)
+            base = t.unit_px / self.screen_px_per_px()
+        return max(2.0, base * t.scale * self._fit)
+
+    def screen_px_per_px(self):
+        """Real screen pixels per pixel of the UI's picture: from the terminal's cell size in pixels
+        (query_pixels / set_cell_pixels) or, without it, assuming the picture is ui_width pixels wide."""
+        if self.cell_px and self.ph:
+            return self.cell_px[1] * self.rows / self.ph  # square pixels: the height says it
+        return self._theme.ui_width / max(1, self.tw)
+
+    def set_cell_pixels(self, width, height):
+        """One terminal cell in screen pixels (the reply to CSI 16 t; termrender.input gives it as an event)."""
+        px = (int(width), int(height)) if width and height else None
+        if px != self.cell_px:
+            self.cell_px = px
+            self._relayout()
+
+    @staticmethod
+    def query_pixels(term):
+        """Asks the terminal for its cell size in pixels; the reply arrives as an input event that handle()
+        takes. Terminals that do not answer leave the UI on the ui_width assumption."""
+        term.write(b"\x1b[16t")
 
     def _fit_to_view(self):
         """The theme's scale is the largest the UI gets. A panel taller than the picture scrolls (its ScrollView
@@ -98,7 +121,7 @@ class UI:
             # first (each keeps ~3 units in view). Sized as a share of the screen: the whole panel fits, like
             # TermBrowser's first overlay (shrinking keeps the proportions).
             slack = 0.0
-            if self._theme.sizing == "cells":
+            if self._theme.sizing != "screen":  # cells and physical: scroll first, like an app
                 slack = sum(max(0.0, sv.measure(10 ** 6, 10 ** 6)[1] - 3 * self.unit)
                             for sv in s.widget.walk() if hasattr(sv, "can_scroll"))
             room = self.ph - m
@@ -483,6 +506,10 @@ class UI:
 
     def handle(self, ev):
         """An input event (terminal tuple or Event). True = the kit used it; False = it is the content's."""
+        if isinstance(ev, tuple) and ev and ev[0] == "report":
+            if ev[1] == "cell_px":  # the terminal's answer to query_pixels(): the UI's real size on screen
+                self.set_cell_pixels(ev[2], ev[3])
+            return True
         if not isinstance(ev, Event):
             ev = self._from_term(ev)
             if ev is None:

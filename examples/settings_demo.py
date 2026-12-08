@@ -121,6 +121,7 @@ def main():
                         renderer.resize(*size)
                         renderer.target(W, H)
                         ui.sync(renderer)
+                    UI.query_pixels(term)  # cell size in screen pixels: the UI is sized 1:1 with the screen
                     out.refresh()
 
                 fps.on("change", lambda _w, v: setattr(out, "fps", v))

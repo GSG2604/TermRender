@@ -36,12 +36,17 @@ class Theme:
     radius: float = 0.45
     spacing: float = 0.5
     # size: one unit is about a line of body text. sizing:
-    #   "screen" (default): a share of the picture, like TermBrowser's first overlay: the picture's height
+    #   "physical" (default): unit_px pixels of the real screen, like a desktop app: the same size whatever the
+    #     terminal's font, sharp at a 1 px font (1:1), rougher with a big one. The real size comes from the
+    #     terminal (CSI 16 t: cell size in pixels); without it the picture is taken as ui_width pixels wide.
+    #   "screen": a share of the picture, like TermBrowser's first overlay: the picture's height
     #     holds screen_lines units (and its width 46/22 of that), so the UI always takes the same part of
     #     the screen; with few cells it looks rougher, but it fits.
     #   "cells": unit_cells rows of the grid, the same detail (legibility) whatever the font size, but with
     #     few cells it takes most of the screen. (Adaptive sizing between both: later.)
-    sizing: str = "screen"
+    sizing: str = "physical"
+    unit_px: float = 26.0     # "physical": one unit in screen pixels
+    ui_width: float = 1920.0  # "physical" without the terminal's answer: assumed width of the picture
     screen_lines: float = 22.0
     unit_cells: float = 6.4  # "cells": legible at 1.60 x the old 4 cells
     scale: float = 1.0
